@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#6366F1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="多多记账">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+  <title>多多记账</title>
+  <script>
+    // 全局错误捕获，便于排查
+    window.onerror = function(msg, url, line, col, err) {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#EF4444;color:white;padding:12px;font-size:13px;z-index:9999;font-family:monospace;white-space:pre-wrap';
+      d.textContent = 'JS错误: ' + msg + '\n行 ' + line + ':' + col;
+      if (document.body) document.body.appendChild(d);
+    };
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- ========== 首页 ========== -->
+    <section class="view" id="view-home" data-view="home">
+      <header class="view-header">
+        <h1>多多记账</h1>
+        <div class="month-nav" id="month-nav-btn"></div>
+      </header>
+
+      <div class="view-body">
+        <!-- 概览卡片 -->
+        <div class="summary-card">
+          <div class="summary-row">
+            <div class="summary-item">
+              <span class="summary-label">本月收入</span>
+              <span class="summary-value income" id="month-income">¥0.00</span>
+            </div>
+            <div class="summary-divider"></div>
+            <div class="summary-item">
+              <span class="summary-label">本月支出</span>
+              <span class="summary-value expense" id="month-expense">¥0.00</span>
+            </div>
+          </div>
+          <div class="balance-row">
+            <span class="balance-label">本月结余</span>
+            <span class="balance-value" id="month-balance">¥0.00</span>
+          </div>
+          <!-- 预算进度 -->
+          <div class="budget-progress" id="home-budget-bar" style="display:none">
+            <div class="budget-progress-info">
+              <span>预算 ¥<span id="budget-amount">0</span> · 已用 <span id="budget-percent">0%</span></span>
+              <span>¥<span id="budget-spent">0</span></span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="budget-progress-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 最近交易 -->
+        <div class="section-header">
+          <h2>最近交易</h2>
+          <button class="text-btn" onclick="switchView('reports')">查看报表 →</button>
+        </div>
+        <div class="transaction-list" id="recent-transactions">
+          <div class="empty-state">
+            <div class="empty-icon">📝</div>
+            <p>还没有记录，点击 + 开始记一笔</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 记一笔 ========== -->
+    <section class="view" id="view-add" data-view="add" style="display:none">
+      <header class="view-header">
+        <button class="icon-btn" onclick="switchView('home')">✕</button>
+        <h1 id="add-title">记一笔</h1>
+        <div style="width:36px"></div>
+      </header>
+
+      <div class="view-body add-body">
+        <!-- 类型切换 -->
+        <div class="type-toggle">
+          <button class="type-btn active" data-type="expense">支出</button>
+          <button class="type-btn" data-type="income">收入</button>
+        </div>
+
+        <!-- 金额显示 -->
+        <div class="amount-display">
+          <span class="amount-symbol">¥</span>
+          <span class="amount-number" id="amount-display">0</span>
+        </div>
+
+        <!-- 分类选择 -->
+        <div class="category-section">
+          <div class="category-grid" id="category-grid"></div>
+        </div>
+
+        <!-- 日期和备注 -->
+        <div class="meta-section">
+          <div class="meta-item">
+            <label>日期</label>
+            <input type="date" id="tx-date">
+          </div>
+          <div class="meta-item">
+            <label>备注</label>
+            <input type="text" id="tx-note" placeholder="写点什么..." maxlength="50">
+          </div>
+        </div>
+
+        <!-- 数字键盘 -->
+        <div class="num-pad" id="num-pad">
+          <button class="num-key" data-key="1">1</button>
+          <button class="num-key" data-key="2">2</button>
+          <button class="num-key" data-key="3">3</button>
+          <button class="num-key" data-key="4">4</button>
+          <button class="num-key" data-key="5">5</button>
+          <button class="num-key" data-key="6">6</button>
+          <button class="num-key" data-key="7">7</button>
+          <button class="num-key" data-key="8">8</button>
+          <button class="num-key" data-key="9">9</button>
+          <button class="num-key" data-key=".">.</button>
+          <button class="num-key" data-key="0">0</button>
+          <button class="num-key num-key-del" data-key="del">⌫</button>
+        </div>
+
+        <!-- 保存按钮 -->
+        <button class="save-btn" id="save-tx-btn">保存</button>
+      </div>
+    </section>
+
+    <!-- ========== 报表 ========== -->
+    <section class="view" id="view-reports" data-view="reports" style="display:none">
+      <header class="view-header">
+        <h1>报表</h1>
+      </header>
+
+      <div class="view-body">
+        <!-- 周期选择 -->
+        <div class="period-tabs">
+          <button class="period-tab active" data-period="week">周</button>
+          <button class="period-tab" data-period="month">月</button>
+          <button class="period-tab" data-period="quarter">季度</button>
+          <button class="period-tab" data-period="year">年</button>
+        </div>
+
+        <!-- 日期导航 -->
+        <div class="date-nav">
+          <button class="icon-btn" id="prev-period">‹</button>
+          <span id="period-label">本周</span>
+          <button class="icon-btn" id="next-period">›</button>
+        </div>
+
+        <!-- 概览 -->
+        <div class="report-summary">
+          <div class="report-summary-item">
+            <span class="label">收入</span>
+            <span class="value income" id="report-income">¥0</span>
+          </div>
+          <div class="report-summary-item">
+            <span class="label">支出</span>
+            <span class="value expense" id="report-expense">¥0</span>
+          </div>
+          <div class="report-summary-item">
+            <span class="label">结余</span>
+            <span class="value" id="report-balance">¥0</span>
+          </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="chart-card">
+          <h3>支出分类</h3>
+          <div class="chart-container">
+            <canvas id="pie-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <h3>支出趋势</h3>
+          <div class="chart-container">
+            <canvas id="bar-chart"></canvas>
+          </div>
+        </div>
+
+        <!-- 分类明细 -->
+        <div class="section-header">
+          <h2>分类明细</h2>
+        </div>
+        <div class="category-breakdown" id="category-breakdown">
+          <div class="empty-state">
+            <div class="empty-icon">📊</div>
+            <p>该周期暂无数据</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 预算 ========== -->
+    <section class="view" id="view-budget" data-view="budget" style="display:none">
+      <header class="view-header">
+        <h1>预算管理</h1>
+      </header>
+
+      <div class="view-body">
+        <div class="budget-month-label" id="budget-month-label"></div>
+
+        <!-- 总预算 -->
+        <div class="budget-card">
+          <div class="budget-card-header">
+            <span>月度总预算</span>
+            <button class="text-btn" id="edit-total-budget">设置</button>
+          </div>
+          <div class="budget-card-body">
+            <div class="budget-amounts">
+              <span class="budget-spent">已花 ¥<span id="budget-total-spent">0</span></span>
+              <span class="budget-total">预算 ¥<span id="budget-total-amount">0</span></span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="budget-total-bar"></div>
+            </div>
+            <div class="budget-status" id="budget-total-status">设置预算来控制开支</div>
+          </div>
+        </div>
+
+        <!-- 分类预算 -->
+        <div class="section-header">
+          <h2>分类预算</h2>
+          <button class="text-btn" id="edit-category-budget">设置</button>
+        </div>
+        <div class="category-budget-list" id="category-budget-list">
+          <div class="empty-state">
+            <div class="empty-icon">💰</div>
+            <p>点击"设置"添加分类预算</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 设置 ========== -->
+    <section class="view" id="view-settings" data-view="settings" style="display:none">
+      <header class="view-header">
+        <h1>设置</h1>
+      </header>
+
+      <div class="view-body">
+        <div class="settings-group">
+          <div class="settings-group-title">数据管理</div>
+          <button class="settings-item" id="export-json-btn">
+            <span class="settings-icon">📤</span>
+            <span class="settings-label">导出数据 (JSON)</span>
+          </button>
+          <button class="settings-item" id="export-csv-btn">
+            <span class="settings-icon">📋</span>
+            <span class="settings-label">导出数据 (CSV)</span>
+          </button>
+          <label class="settings-item" for="import-file">
+            <span class="settings-icon">📥</span>
+            <span class="settings-label">导入数据</span>
+            <input type="file" id="import-file" accept=".json" style="display:none">
+          </label>
+        </div>
+
+        <div class="settings-group">
+          <div class="settings-group-title">其他</div>
+          <button class="settings-item" id="seed-demo-btn">
+            <span class="settings-icon">✨</span>
+            <span class="settings-label">生成示例数据</span>
+          </button>
+          <button class="settings-item danger" id="clear-data-btn">
+            <span class="settings-icon">🗑️</span>
+            <span class="settings-label">清除所有数据</span>
+          </button>
+        </div>
+
+        <div class="about-section">
+          <p>多多记账 v1.0</p>
+          <p class="about-sub">数据存储在本地，不会上传到任何服务器</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 底部导航 ========== -->
+    <nav class="bottom-nav" id="bottom-nav">
+      <button class="nav-item active" data-view="home">
+        <span class="nav-icon">🏠</span>
+        <span class="nav-label">首页</span>
+      </button>
+      <button class="nav-item" data-view="reports">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">报表</span>
+      </button>
+      <button class="nav-item nav-fab" id="fab-add">
+        <span class="fab-icon">+</span>
+      </button>
+      <button class="nav-item" data-view="budget">
+        <span class="nav-icon">💰</span>
+        <span class="nav-label">预算</span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 预算编辑弹窗 -->
+  <div class="modal-overlay" id="budget-modal" style="display:none">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="budget-modal-title">设置预算</h3>
+        <button class="icon-btn" onclick="closeBudgetModal()">✕</button>
+      </div>
+      <div class="modal-body" id="budget-modal-body"></div>
+      <div class="modal-footer">
+        <button class="btn-secondary" onclick="closeBudgetModal()">取消</button>
+        <button class="btn-primary" id="budget-modal-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- 确认弹窗 -->
+  <div class="modal-overlay" id="confirm-modal" style="display:none">
+    <div class="modal modal-sm">
+      <div class="modal-body">
+        <p id="confirm-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="confirm-cancel">取消</button>
+        <button class="btn-danger" id="confirm-ok">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="chart.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
